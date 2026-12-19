@@ -1,0 +1,15 @@
+{
+  "categories": [
+    {"id": "hair", "title": "Hair"},
+    {"id": "makeup", "title": "Makeup"},
+    {"id": "skincare", "title": "Skincare"},
+    {"id": "body", "title": "Body"},
+    {"id": "tanning", "title": "Tanning"},
+    {"id": "nails", "title": "Manicure & pedicure"},
+    {"id": "dental", "title": "Dental"},
+    {"id": "clothing", "title": "Clothing"},
+    {"id": "exercise", "title": "Exercise"},
+    {"id": "catchall", "title": "Catch-all"}
+  ],
+  "items": {}
+}
