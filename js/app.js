@@ -40,7 +40,7 @@
         let itemId = typeof record.id === "string" && record.id ? record.id : newId();
         if (used.has(itemId)) itemId = newId();
         used.add(itemId);
-        const status = record.status === "purchased" ? "purchased" : id === CATCHALL ? null : "priority";
+        const status = statusFor(record, id);
         normalized[id].push({ id: itemId, name: record.name.trim().slice(0, 200), status });
       }
     }
@@ -77,9 +77,9 @@
     return categories.find(category => category.id === id)?.title || id;
   }
 
-  // Ownership is not lost when moving an already-purchased item.
+  // Preserve ownership and replacement stock when moving items.
   function statusFor(item, category) {
-    return item.status === "purchased" ? "purchased" : category === CATCHALL ? null : "priority";
+    return item.status === "purchased" || item.status === "stocked" ? item.status : category === CATCHALL ? null : "priority";
   }
 
   function movedState(id, destination, anchorId = null, after = false, name = null) {
@@ -108,8 +108,8 @@
     const next = copy();
     const found = locate(id, next);
     if (!found) return;
-    found.item.status = found.item.status === "purchased" ? (found.category === CATCHALL ? null : "priority") : "purchased";
-    if (commit(next, found.item.name + (found.item.status === "purchased" ? " marked purchased" : " marked not purchased"))) {
+    found.item.status = found.item.status === "purchased" ? "stocked" : found.item.status === "stocked" ? (found.category === CATCHALL ? null : "priority") : "purchased";
+    if (commit(next, found.item.name + (found.item.status ? " marked " + found.item.status : " marked not purchased"))) {
       const row = findRow(id);
       row?.querySelector(".tag, .drag-handle")?.focus();
     }
@@ -144,7 +144,7 @@
     handle.addEventListener("dragend", endDrag);
     row.append(handle, el("span", "item-name", item.name));
     if (item.status) {
-      const tag = el("button", "tag " + item.status, item.status === "purchased" ? "Purchased" : "Priority");
+      const tag = el("button", "tag " + item.status, item.status.charAt(0).toUpperCase() + item.status.slice(1));
       tag.type = "button";
       tag.setAttribute("aria-label", item.name + ": " + tag.textContent + ". Click to switch.");
       tag.addEventListener("click", () => toggleStatus(item.id));
