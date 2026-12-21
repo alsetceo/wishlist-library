@@ -5,6 +5,8 @@
   let token = "";
   let revision = "";
   let saving = false;
+  let pending = false;
+  let saveBlocked = false;
   const CATCHALL = "catchall";
   const $ = (id) => document.getElementById(id);
   let categories = [];
@@ -25,7 +27,7 @@
     $("announcement").textContent = message;
   }
 
-  function error(message, signIn = false) {
+  function error(message, signIn = false, retry = false) {
     for (const id of ["notice", "dialog-notice"]) {
       const node = $(id);
       if (!node) continue;
@@ -35,6 +37,15 @@
         const button = el("button", "", "Sign in with GitHub");
         button.type = "button";
         button.addEventListener("click", () => location.assign(API + "/auth/start?library=wishlist&fresh=1"));
+        node.append(" ", button);
+      } else if (retry) {
+        const button = el("button", "", "Retry save");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          saveBlocked = false;
+          error("");
+          void flushSaves();
+        });
         node.append(" ", button);
       }
     }
@@ -93,34 +104,53 @@
     return normalized;
   }
 
-  async function commit(next, message) {
-    if (saving || !revision || !token) return false;
+  function warnUnsaved(event) {
+    if (!saving && !pending) return;
+    event.preventDefault();
+    event.returnValue = "";
+  }
+
+  // Update immediately; only GitHub's confirmed SHA advances the save revision.
+  function commit(next, message) {
+    if (!revision || !token) return false;
+    items = next;
+    pending = true;
+    window.addEventListener("beforeunload", warnUnsaved);
+    render();
+    if (message) notify(message + ". Saving to GitHub.");
+    if (!saveBlocked) void flushSaves();
+    return true;
+  }
+
+  async function flushSaves() {
+    if (saving || !pending || saveBlocked || !token) return;
     saving = true;
-    const page = document.querySelector(".page");
-    const editor = $("item-editor");
-    page.inert = true;
-    editor.inert = true;
     try {
-      const result = await request("PUT", { data: { items: next }, sha: revision });
-      if (!result.sha) throw Error("Save could not be verified.");
-      revision = result.sha;
-      items = next;
+      while (pending) {
+        // Edits during this request are included in the next snapshot, never sent concurrently.
+        pending = false;
+        const snapshot = copy();
+        const result = await request("PUT", { data: { items: snapshot }, sha: revision });
+        if (!result.sha) throw Error("Save could not be verified.");
+        revision = result.sha;
+      }
       error("");
-      render();
-      if (message) notify(message);
-      return true;
+      notify("Changes saved to GitHub.");
     } catch (reason) {
+      pending = true;
+      saveBlocked = true;
       if (reason.status === 401) {
         clearSession();
-        error("Your session expired. Sign in again to save changes.", true);
+        error("Session expired. Unsaved changes are in this tab only. Signing in again will reload the library.", true);
+      } else if (reason.status === 409) {
+        error("GitHub changed elsewhere. Your changes are not saved. Keep this tab open; reloading will discard unsaved changes.");
       } else {
-        error(reason.message || "Your changes were not saved.");
+        error("Your changes have not been saved to GitHub. Keep this tab open and retry.", false, true);
       }
-      return false;
+      notify("Changes are not saved.");
     } finally {
       saving = false;
-      page.inert = false;
-      editor.inert = false;
+      if (!pending) window.removeEventListener("beforeunload", warnUnsaved);
     }
   }
 
