@@ -1,15 +1,69 @@
 {
   "categories": [
-    {"id": "hair", "title": "Hair"},
-    {"id": "makeup", "title": "Makeup"},
-    {"id": "skincare", "title": "Skincare"},
-    {"id": "body", "title": "Body"},
-    {"id": "tanning", "title": "Tanning"},
-    {"id": "nails", "title": "Manicure & pedicure"},
-    {"id": "dental", "title": "Dental"},
-    {"id": "clothing", "title": "Clothing"},
-    {"id": "exercise", "title": "Exercise"},
-    {"id": "catchall", "title": "Catch-all"}
+    {
+      "id": "hair",
+      "title": "Hair"
+    },
+    {
+      "id": "makeup",
+      "title": "Makeup"
+    },
+    {
+      "id": "lip",
+      "title": "Lip"
+    },
+    {
+      "id": "skincare",
+      "title": "Skincare"
+    },
+    {
+      "id": "dental",
+      "title": "Dental"
+    },
+    {
+      "id": "health",
+      "title": "Health"
+    },
+    {
+      "id": "body",
+      "title": "Body"
+    },
+    {
+      "id": "tanning",
+      "title": "Tanning"
+    },
+    {
+      "id": "exercise",
+      "title": "Exercise"
+    },
+    {
+      "id": "manicure",
+      "title": "Manicure"
+    },
+    {
+      "id": "pedicure",
+      "title": "Pedicure"
+    },
+    {
+      "id": "shoes",
+      "title": "Shoes"
+    },
+    {
+      "id": "clothing",
+      "title": "Clothes"
+    },
+    {
+      "id": "bags",
+      "title": "Bags"
+    },
+    {
+      "id": "essentials",
+      "title": "Essentials"
+    },
+    {
+      "id": "catchall",
+      "title": "Catch-all"
+    }
   ],
   "items": {}
 }
