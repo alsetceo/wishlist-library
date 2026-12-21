@@ -8,6 +8,8 @@
   let pending = false;
   let saveBlocked = false;
   const CATCHALL = "catchall";
+  const DISCONTINUED = "discontinued";
+  const isSecondary = id => id === CATCHALL || id === DISCONTINUED;
   const $ = (id) => document.getElementById(id);
   let categories = [];
   let items = {};
@@ -98,7 +100,8 @@
         if (used.has(itemId)) itemId = newId();
         used.add(itemId);
         const status = statusFor(record, id);
-        normalized[id].push({ id: itemId, name: record.name.trim().slice(0, 200), status });
+        const note = typeof record.note === "string" ? record.note.trim().slice(0, 1000) : "";
+        normalized[id].push({ id: itemId, name: record.name.trim().slice(0, 200), status, ...(note ? { note } : {}) });
       }
     }
     return normalized;
@@ -172,6 +175,7 @@
 
   // Preserve ownership and replacement stock when moving items.
   function statusFor(item, category) {
+    if (category === DISCONTINUED) return null;
     return item.status === "purchased" || item.status === "stocked" ? item.status : category === CATCHALL ? null : "priority";
   }
 
@@ -179,6 +183,7 @@
     const next = copy();
     const from = locate(id, next);
     if (!from || !Object.hasOwn(next, destination)) return null;
+    if (from.category !== destination && (from.category === DISCONTINUED || destination === DISCONTINUED)) return null;
     const [item] = next[from.category].splice(from.index, 1);
     if (anchorId === id) return null;
     item.status = statusFor(item, destination);
@@ -193,14 +198,14 @@
 
   function add(category, name) {
     const next = copy();
-    next[category].push({ id: newId(), name, status: category === CATCHALL ? null : "purchased" });
+    next[category].push({ id: newId(), name, status: isSecondary(category) ? null : "purchased" });
     return commit(next, "Added " + name + " to " + title(category));
   }
 
   async function toggleStatus(id) {
     const next = copy();
     const found = locate(id, next);
-    if (!found) return;
+    if (!found || found.category === DISCONTINUED) return;
     found.item.status = found.item.status === "purchased" ? "stocked" : found.item.status === "stocked" ? (found.category === CATCHALL ? null : "priority") : "purchased";
     if (await commit(next, found.item.name + (found.item.status ? " marked " + found.item.status : " marked not purchased"))) {
       const row = findRow(id);
@@ -236,6 +241,13 @@
     });
     handle.addEventListener("dragend", endDrag);
     row.append(handle, el("span", "item-name", item.name));
+    if (item.note) {
+      const dot = el("span", "note-dot");
+      dot.setAttribute("role", "img");
+      dot.setAttribute("aria-label", "Has notes");
+      dot.title = "Has notes";
+      row.append(dot);
+    }
     if (item.status) {
       const tag = el("button", "tag " + item.status, item.status.charAt(0).toUpperCase() + item.status.slice(1));
       tag.type = "button";
@@ -275,6 +287,8 @@
     card.append(heading, list, form);
     card.addEventListener("dragover", event => {
       if (!dragged) return;
+      const from = locate(dragged);
+      if (!from || (from.category !== category.id && (from.category === DISCONTINUED || category.id === DISCONTINUED))) return;
       event.preventDefault();
       event.dataTransfer.dropEffect = "move";
       clearDrop();
@@ -316,8 +330,8 @@
   function render() {
     // Preserve any text still being typed when another control triggers a render.
     const drafts = new Map([...document.querySelectorAll(".list-card input")].map(input => [input.closest(".list-card").dataset.category, input.value]));
-    $("core").replaceChildren(...categories.filter(category => category.id !== CATCHALL).map(makeCard));
-    $("catch-all").replaceChildren(makeCard(categories.find(category => category.id === CATCHALL)));
+    $("core").replaceChildren(...categories.filter(category => !isSecondary(category.id)).map(makeCard));
+    $("catch-all").replaceChildren(...categories.filter(category => isSecondary(category.id)).map(makeCard));
     for (const [category, value] of drafts) {
       const input = document.querySelector('section[data-category="' + category + '"] input');
       if (input) input.value = value;
@@ -337,12 +351,14 @@
     editing = id;
     lastHandle = handle;
     $("edit-name").value = found.item.name;
-    $("move-category").replaceChildren(...categories.map(category => {
+    $("edit-note").value = found.item.note || "";
+    $("move-category").replaceChildren(...categories.filter(category => found.category === DISCONTINUED ? category.id === DISCONTINUED : category.id !== DISCONTINUED).map(category => {
       const option = el("option", null, category.title);
       option.value = category.id;
       return option;
     }));
     $("move-category").value = found.category;
+    $("move-category").disabled = found.category === DISCONTINUED;
     updateMoveButtons();
     $("item-menu").showModal();
     $("edit-name").focus();
@@ -377,7 +393,12 @@
     } else {
       next = movedState(editing, destination, null, false, name);
     }
-    if (next && await commit(next, "Item saved")) $("item-menu").close();
+    if (!next) return;
+    const note = $("edit-note").value.trim();
+    const edited = locate(editing, next).item;
+    if (note) edited.note = note;
+    else delete edited.note;
+    if (await commit(next, "Item saved")) $("item-menu").close();
   });
   $("delete-item").addEventListener("click", async () => {
     const next = copy();

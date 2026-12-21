@@ -75,6 +75,10 @@
     {
       "id": "catchall",
       "title": "After the move"
+    },
+    {
+      "id": "discontinued",
+      "title": "Discontinued"
     }
   ],
   "items": {}
