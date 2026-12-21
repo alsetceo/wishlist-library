@@ -29,6 +29,7 @@ h1{margin:0}
 .tag{border:0;flex-shrink:0;border-radius:999px;padding:0.2rem 8px;line-height:1.35;white-space:nowrap}
 .tag.priority{background:#f8edce;color:#805a18}
 .tag.purchased{background:#e5f1e8;color:#326345}
+.tag.stocked{background:#e4edf7;color:#355d85}
 .add-form{display:flex;gap:0.4rem;margin-top:0.6rem}
 .add-form input{min-width:0;width:100%;flex:1}
 .add-form input::placeholder{color:#777}
