@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#ffffff">
   <title>Wishlist Library</title>
   <link rel="stylesheet" href="./css/style.css">
-  <script src="./js/app.js" defer></script>
+  <script src="./js/app.js?v=2" defer></script>
 </head>
 <body>
   <main class="page">
@@ -18,6 +18,7 @@
   <dialog id="item-menu" aria-labelledby="menu-title">
     <form id="item-editor">
       <div class="dialog-header"><h2 id="menu-title">Edit item</h2><button type="button" class="close-button" id="close-menu" aria-label="Close">×</button></div>
+      <p id="dialog-notice" role="alert" hidden></p>
       <label for="edit-name">Item</label><input id="edit-name" required maxlength="200">
       <label for="move-category">Move to</label><span class="select-wrap"><select id="move-category"></select></span>
       <div class="menu-actions"><button type="button" id="move-up">Move up</button><button type="button" id="move-down">Move down</button></div>
