@@ -1,6 +1,10 @@
 (() => {
   "use strict";
-  const KEY = "wishlist-library:v1";
+  const API = "https://library-api.alsetceo.workers.dev";
+  const SESSION_KEY = "library-api:session";
+  let token = "";
+  let revision = "";
+  let saving = false;
   const CATCHALL = "catchall";
   const $ = (id) => document.getElementById(id);
   let categories = [];
@@ -21,9 +25,51 @@
     $("announcement").textContent = message;
   }
 
-  function error(message) {
-    $("notice").textContent = message;
-    $("notice").hidden = !message;
+  function error(message, signIn = false) {
+    for (const id of ["notice", "dialog-notice"]) {
+      const node = $(id);
+      if (!node) continue;
+      node.textContent = message;
+      node.hidden = !message;
+      if (signIn) {
+        const button = el("button", "", "Sign in with GitHub");
+        button.type = "button";
+        button.addEventListener("click", () => location.assign(API + "/auth/start?library=wishlist&fresh=1"));
+        node.append(" ", button);
+      }
+    }
+  }
+
+  function loadSession() {
+    const fragment = new URLSearchParams(location.hash.slice(1));
+    const received = fragment.get("library_session");
+    if (received) {
+      token = received;
+      history.replaceState(null, "", location.pathname + location.search);
+      try { sessionStorage.setItem(SESSION_KEY, token); } catch (_) {}
+    } else {
+      try { token = sessionStorage.getItem(SESSION_KEY) || ""; } catch (_) {}
+    }
+  }
+
+  function clearSession() {
+    token = "";
+    try { sessionStorage.removeItem(SESSION_KEY); } catch (_) {}
+  }
+
+  async function request(method, body) {
+    const response = await fetch(API + "/api/wishlist", {
+      method, cache: "no-store",
+      headers: { Authorization: "Bearer " + token, ...(body ? { "Content-Type": "application/json" } : {}) },
+      ...(body ? { body: JSON.stringify(body) } : {})
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      const reason = Error(result.error || "Unable to connect to GitHub.");
+      reason.status = response.status;
+      throw reason;
+    }
+    return result;
   }
 
   function newId() {
@@ -47,18 +93,35 @@
     return normalized;
   }
 
-  function commit(next, message) {
+  async function commit(next, message) {
+    if (saving || !revision || !token) return false;
+    saving = true;
+    const page = document.querySelector(".page");
+    const editor = $("item-editor");
+    page.inert = true;
+    editor.inert = true;
     try {
-      localStorage.setItem(KEY, JSON.stringify({ items: next }));
-    } catch (e) {
-      error("Your changes couldn't be saved in this browser.");
+      const result = await request("PUT", { data: { items: next }, sha: revision });
+      if (!result.sha) throw Error("Save could not be verified.");
+      revision = result.sha;
+      items = next;
+      error("");
+      render();
+      if (message) notify(message);
+      return true;
+    } catch (reason) {
+      if (reason.status === 401) {
+        clearSession();
+        error("Your session expired. Sign in again to save changes.", true);
+      } else {
+        error(reason.message || "Your changes were not saved.");
+      }
       return false;
+    } finally {
+      saving = false;
+      page.inert = false;
+      editor.inert = false;
     }
-    items = next;
-    error("");
-    render();
-    if (message) notify(message);
-    return true;
   }
 
   function copy() {
@@ -104,12 +167,12 @@
     return commit(next, "Added " + name + " to " + title(category));
   }
 
-  function toggleStatus(id) {
+  async function toggleStatus(id) {
     const next = copy();
     const found = locate(id, next);
     if (!found) return;
     found.item.status = found.item.status === "purchased" ? "stocked" : found.item.status === "stocked" ? (found.category === CATCHALL ? null : "priority") : "purchased";
-    if (commit(next, found.item.name + (found.item.status ? " marked " + found.item.status : " marked not purchased"))) {
+    if (await commit(next, found.item.name + (found.item.status ? " marked " + found.item.status : " marked not purchased"))) {
       const row = findRow(id);
       row?.querySelector(".tag, .drag-handle")?.focus();
     }
@@ -171,12 +234,12 @@
     button.type = "submit";
     button.setAttribute("aria-label", "Add item to " + category.title);
     form.append(input, button);
-    form.addEventListener("submit", event => {
+    form.addEventListener("submit", async event => {
       event.preventDefault();
       const name = input.value.trim();
       if (!name) return;
       input.value = "";
-      if (add(category.id, name)) document.querySelector('section[data-category="' + category.id + '"] input')?.focus();
+      if (await add(category.id, name)) document.querySelector('section[data-category="' + category.id + '"] input')?.focus();
       else input.value = name;
     });
     card.append(heading, list, form);
@@ -192,7 +255,7 @@
         row.classList.add(event.clientY > bounds.top + bounds.height / 2 ? "drop-after" : "drop-before");
       }
     });
-    card.addEventListener("drop", event => {
+    card.addEventListener("drop", async event => {
       if (!dragged) return;
       event.preventDefault();
       const id = dragged;
@@ -200,7 +263,7 @@
       if (row?.dataset.id !== id) {
         const bounds = row?.getBoundingClientRect();
         const next = movedState(id, category.id, row?.dataset.id || null, bounds && event.clientY > bounds.top + bounds.height / 2);
-        if (next) commit(next, "Moved item to " + category.title);
+        if (next) await commit(next, "Moved item to " + category.title);
       }
       endDrag();
     });
@@ -256,7 +319,7 @@
     $("edit-name").select();
   }
 
-  function moveStep(direction) {
+  async function moveStep(direction) {
     const next = copy();
     const found = locate(editing, next);
     if (!found) return;
@@ -264,13 +327,13 @@
     const target = found.index + direction;
     if (target < 0 || target >= list.length) return;
     [list[found.index], list[target]] = [list[target], list[found.index]];
-    if (commit(next, "Item reordered")) updateMoveButtons();
+    if (await commit(next, "Item reordered")) updateMoveButtons();
   }
 
   $("close-menu").addEventListener("click", () => $("item-menu").close());
   $("move-up").addEventListener("click", () => moveStep(-1));
   $("move-down").addEventListener("click", () => moveStep(1));
-  $("item-editor").addEventListener("submit", event => {
+  $("item-editor").addEventListener("submit", async event => {
     event.preventDefault();
     const found = locate(editing);
     if (!found) return;
@@ -284,14 +347,14 @@
     } else {
       next = movedState(editing, destination, null, false, name);
     }
-    if (next && commit(next, "Item saved")) $("item-menu").close();
+    if (next && await commit(next, "Item saved")) $("item-menu").close();
   });
-  $("delete-item").addEventListener("click", () => {
+  $("delete-item").addEventListener("click", async () => {
     const next = copy();
     const found = locate(editing, next);
     if (!found) return;
     next[found.category].splice(found.index, 1);
-    if (commit(next, "Removed " + found.item.name)) $("item-menu").close();
+    if (await commit(next, "Removed " + found.item.name)) $("item-menu").close();
   });
   $("item-menu").addEventListener("close", () => {
     const row = editing && findRow(editing);
@@ -302,16 +365,31 @@
   });
 
   async function init() {
-    const response = await fetch("./data.json");
-    if (!response.ok) throw Error("Unable to load wishlists.");
+    loadSession();
+    error("Loading your library…");
+    const response = await fetch("./data.json", { cache: "no-store" });
+    if (!response.ok) throw Error("Unable to load library categories.");
     const initial = await response.json();
     categories = initial.categories;
-    let stored = null;
-    try { stored = JSON.parse(localStorage.getItem(KEY) || "null"); }
-    catch (_) { error("Your saved list could not be read."); }
-    items = normalize(stored?.items || initial.items);
-    render();
-
+    if (!token) {
+      error("Sign in to access your saved library.", true);
+      return;
+    }
+    try {
+      const result = await request("GET");
+      if (!result.sha || !result.data?.items) throw Error("Saved data is invalid.");
+      revision = result.sha;
+      items = normalize(result.data.items);
+      error("");
+      render();
+    } catch (reason) {
+      if (reason.status === 401) {
+        clearSession();
+        error("Sign in to access your saved library.", true);
+      } else {
+        error(reason.message || "Unable to load your saved library.");
+      }
+    }
   }
   init().catch(reason => error(reason.message));
 })();
