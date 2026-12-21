@@ -100,7 +100,7 @@
 
   function add(category, name) {
     const next = copy();
-    next[category].push({ id: newId(), name, status: category === CATCHALL ? null : "priority" });
+    next[category].push({ id: newId(), name, status: category === CATCHALL ? null : "purchased" });
     return commit(next, "Added " + name + " to " + title(category));
   }
 
